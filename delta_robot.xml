@@ -1,0 +1,59 @@
+<mujoco model="delta_robot">
+  <option gravity="0 0 -9.81" timestep="0.001" integrator="implicitfast"/>
+  <visual>
+    <global offwidth="800" offheight="900"/>
+  </visual>
+  <default>
+    <geom contype="0" conaffinity="0"/>
+  </default>
+  <worldbody>
+    <body name="base">
+      <geom type="cylinder" size="0.165 0.01" rgba="0.25 0.25 0.25 1" mass="1.0"/>
+    </body>
+
+    <body name="bicep_0" pos="0.165 0 0" quat="0.98368111 0 0.17992076 0">
+      <joint name="act_0" type="hinge" axis="0 1 0" damping="0.2"/>
+      <geom type="capsule" fromto="0 0 0 0.2 0 0" size="0.012" rgba="0.18 0.53 0.67 1" mass="0.30"/>
+      <body name="forearm_0" pos="0.2 0 0" quat="0.52272555 -0 0.85250103 0">
+        <joint name="elbow_0" type="ball" damping="0.02"/>
+        <geom type="capsule" fromto="0 0 0 0.4 0 0" size="0.008" rgba="0.64 0.23 0.45 1" mass="0.10"/>
+        <site name="tip_0" pos="0.4 0 0" size="0.01"/>
+      </body>
+    </body>
+    <body name="bicep_1" pos="-0.0825 0.14289419 0" quat="0.49184055 -0.15581595 0.089960382 0.85189283">
+      <joint name="act_1" type="hinge" axis="0 1 0" damping="0.2"/>
+      <geom type="capsule" fromto="0 0 0 0.2 0 0" size="0.012" rgba="0.18 0.53 0.67 1" mass="0.30"/>
+      <body name="forearm_1" pos="0.2 0 0" quat="0.52272555 -0 0.85250103 1.0825322e-16">
+        <joint name="elbow_1" type="ball" damping="0.02"/>
+        <geom type="capsule" fromto="0 0 0 0.4 0 0" size="0.008" rgba="0.64 0.23 0.45 1" mass="0.10"/>
+        <site name="tip_1" pos="0.4 0 0" size="0.01"/>
+      </body>
+    </body>
+    <body name="bicep_2" pos="-0.0825 -0.14289419 0" quat="-0.49184055 -0.15581595 -0.089960382 0.85189283">
+      <joint name="act_2" type="hinge" axis="0 1 0" damping="0.2"/>
+      <geom type="capsule" fromto="0 0 0 0.2 0 0" size="0.012" rgba="0.18 0.53 0.67 1" mass="0.30"/>
+      <body name="forearm_2" pos="0.2 0 0" quat="0.52272555 -0 0.85250103 1.4666672e-17">
+        <joint name="elbow_2" type="ball" damping="0.02"/>
+        <geom type="capsule" fromto="0 0 0 0.4 0 0" size="0.008" rgba="0.64 0.23 0.45 1" mass="0.10"/>
+        <site name="tip_2" pos="0.4 0 0" size="0.01"/>
+      </body>
+    </body>
+    <body name="platform" pos="0 0 -0.34">
+      <freejoint/>
+      <geom type="cylinder" size="0.0562 0.008" rgba="0.95 0.56 0.0 1" mass="0.5"/>
+      <site name="pp_0" pos="0.0562 0 0" size="0.01"/>
+      <site name="pp_1" pos="-0.0281 0.048670628 0" size="0.01"/>
+      <site name="pp_2" pos="-0.0281 -0.048670628 0" size="0.01"/>
+    </body>
+  </worldbody>
+  <equality>
+    <connect body1="forearm_0" body2="platform" anchor="0.4 0 0"/>
+    <connect body1="forearm_1" body2="platform" anchor="0.4 0 0"/>
+    <connect body1="forearm_2" body2="platform" anchor="0.4 0 0"/>
+  </equality>
+  <actuator>
+    <position name="m0" joint="act_0" kp="40"/>
+    <position name="m1" joint="act_1" kp="40"/>
+    <position name="m2" joint="act_2" kp="40"/>
+  </actuator>
+</mujoco>

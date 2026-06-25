@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Delta robot — interactive MuJoCo (WASM)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0e1014; color: #cfd3da;
+      font-family: system-ui, sans-serif; overflow: hidden; }
+    #c { display: block; width: 100vw; height: 100vh; }
+    #hud { position: fixed; left: 14px; top: 12px; font-size: 13px; line-height: 1.5;
+      background: rgba(0,0,0,.35); padding: 10px 12px; border-radius: 8px; max-width: 320px; }
+    #hud b { color: #f6a623; }
+    #hud .row { margin-top: 6px; }
+    button { background:#22262e; color:#cfd3da; border:1px solid #3a3f4a; border-radius:6px;
+      padding:4px 10px; cursor:pointer; font-size:13px; }
+    button:hover { background:#2c313b; }
+    input[type=range] { width: 150px; vertical-align: middle; }
+    #err { color:#ff6b6b; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud">
+    <div><b>Delta robot</b> — MuJoCo @mujoco/mujoco 3.10 (WASM)</div>
+    <div class="row">Three closed loops via <code>&lt;connect&gt;</code> equality constraints.</div>
+    <div class="row">Drawing a <b>cube</b> by inverse kinematics — the end-effector traces
+      the wireframe while MuJoCo holds the loops closed.</div>
+    <div class="row"><span id="status">loading WebAssembly…</span></div>
+    <div class="row"><button id="play">⏸ Pause</button>
+      &nbsp;<button id="reset">↺ Restart</button>
+      &nbsp;speed <input id="spd" type="range" min="0.3" max="3" step="0.1" value="1"/></div>
+    <div class="row" style="font-size:12px;opacity:.8">drag to orbit · scroll to zoom · right-drag to pan</div>
+    <div id="err"></div>
+  </div>
+
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  } }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import load_mujoco from "https://cdn.jsdelivr.net/npm/@mujoco/mujoco@3.10.0/mujoco.js";
+
+    const statusEl = document.getElementById("status");
+    const errEl = document.getElementById("err");
+    const fail = (e) => { errEl.textContent = "Error: " + (e && e.message || e); console.error(e); };
+
+    try {
+      // --- MuJoCo (single-threaded WASM, no COOP/COEP needed) -----------------
+      const mujoco = await load_mujoco();
+      const xml = await (await fetch("./delta_robot.xml")).text();
+      const model = mujoco.MjModel.from_xml_string(xml);
+      const data = new mujoco.MjData(model);
+      mujoco.mj_forward(model, data);
+      statusEl.innerHTML = `loaded: ${model.ngeom} geoms, ${model.neq} loop closures, ${model.nu} actuators`;
+
+      // --- Three.js scene -----------------------------------------------------
+      const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0e1014);
+      const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 50);
+      camera.position.set(0.9, -0.9, 0.25);
+      camera.up.set(0, 0, 1);                                     // MuJoCo is z-up
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0, -0.18);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x222428, 1.1));
+      const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(1, -1, 2); scene.add(key);
+      scene.add(new THREE.GridHelper(2, 20, 0x333842, 0x23262e).rotateX(Math.PI / 2));
+
+      // --- build one mesh per geom -------------------------------------------
+      // MuJoCo geom types: 0 plane, 2 sphere, 3 capsule, 5 cylinder, 6 box.
+      const AXIS_FIX = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)); // y→z
+      const gt = model.geom_type, gs = model.geom_size, gr = model.geom_rgba;
+      const meshes = [];
+      for (let g = 0; g < model.ngeom; g++) {
+        const t = gt[g], s = [gs[3 * g], gs[3 * g + 1], gs[3 * g + 2]];
+        let geo;
+        if (t === 2) geo = new THREE.SphereGeometry(s[0], 24, 16);
+        else if (t === 3) geo = new THREE.CapsuleGeometry(s[0], 2 * s[1], 10, 20);
+        else if (t === 5) geo = new THREE.CylinderGeometry(s[0], s[0], 2 * s[1], 40);
+        else if (t === 6) geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]);
+        else continue;                                            // skip planes/other
+        const mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(gr[4 * g], gr[4 * g + 1], gr[4 * g + 2]),
+          metalness: 0.1, roughness: 0.6,
+          transparent: gr[4 * g + 3] < 1, opacity: gr[4 * g + 3] });
+        const mesh = new THREE.Mesh(geo, mat);
+        scene.add(mesh);
+        meshes.push({ mesh, g, spin: (t === 3 || t === 5) });
+      }
+
+      // --- inverse kinematics: bicep angle solving the forearm closure -------
+      const RB = 0.165, RP = 0.0562, L1 = 0.20, L2 = 0.40;
+      const PHIS = [0, 2 * Math.PI / 3, 4 * Math.PI / 3];
+      function ikArm(phi, x, y, z) {                              // bisection on cᵢ(θ)=0
+        const c = (th) => {
+          const dx = (RB - RP) * Math.cos(phi) + L1 * Math.cos(th) * Math.cos(phi) - x;
+          const dy = (RB - RP) * Math.sin(phi) + L1 * Math.cos(th) * Math.sin(phi) - y;
+          const dz = -L1 * Math.sin(th) - z;
+          return dx * dx + dy * dy + dz * dz - L2 * L2;
+        };
+        let lo = -Math.PI / 2 + 1e-3, hi = Math.PI / 2 - 1e-3, flo = c(lo);
+        for (let k = 0; k < 60; k++) {
+          const m = 0.5 * (lo + hi), fm = c(m);
+          if (flo * fm <= 0) hi = m; else { lo = m; flo = fm; }
+        }
+        return 0.5 * (lo + hi);
+      }
+      // the MJCF is assembled at (0,0,-0.34): hinge qpos = θ(target) − θ(assembled).
+      const TH0 = PHIS.map((p) => ikArm(p, 0, 0, -0.34));
+      const ctrlFor = (x, y, z) => PHIS.map((p, i) => ikArm(p, x, y, z) - TH0[i]);
+
+      // --- cube wireframe path in end-effector space -------------------------
+      function cubePath() {
+        const cz = -0.34, s = 0.035, nper = 12;
+        const v = { 0: [-s, -s, -s], 1: [s, -s, -s], 2: [s, s, -s], 3: [-s, s, -s],
+                    4: [-s, -s, s], 5: [s, -s, s], 6: [s, s, s], 7: [-s, s, s] };
+        const seq = [0, 1, 2, 3, 0, 4, 5, 1, 5, 6, 2, 6, 7, 3, 7, 4, 0];   // 12 edges + close
+        const pts = [];
+        for (let e = 0; e < seq.length - 1; e++) {
+          const a = v[seq[e]], b = v[seq[e + 1]];
+          for (let k = 0; k < nper; k++) {
+            const u = k / nper;
+            pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, cz + a[2] + (b[2] - a[2]) * u]);
+          }
+        }
+        return pts;
+      }
+      const PATH = cubePath();
+      // target wireframe (12 edges) + a growing trace of the actual EE.
+      const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+      const s = 0.035, cz = -0.34;
+      const cubeV = [[-s,-s,cz-s],[s,-s,cz-s],[s,s,cz-s],[-s,s,cz-s],[-s,-s,cz+s],[s,-s,cz+s],[s,s,cz+s],[-s,s,cz+s]];
+      const wirePts = [];
+      for (const [i, j] of edges) { wirePts.push(...cubeV[i], ...cubeV[j]); }
+      const wire = new THREE.LineSegments(
+        new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(wirePts, 3)),
+        new THREE.LineBasicMaterial({ color: 0x888d99 }));
+      scene.add(wire);
+      const TRACE_MAX = PATH.length;
+      const tracePos = new Float32Array(TRACE_MAX * 3);
+      const traceGeo = new THREE.BufferGeometry();
+      traceGeo.setAttribute("position", new THREE.BufferAttribute(tracePos, 3));
+      const trace = new THREE.Line(traceGeo, new THREE.LineBasicMaterial({ color: 0xc73e1d, linewidth: 2 }));
+      scene.add(trace);
+      let traceN = 0;
+      // EE geom = the orange platform disc.
+      let eeGeom = model.ngeom - 1;
+      for (let g = 0; g < model.ngeom; g++)
+        if (gr[4 * g] > 0.9 && gr[4 * g + 1] > 0.4 && gr[4 * g + 2] < 0.1) eeGeom = g;
+
+      // --- sync geom world transforms from MuJoCo ----------------------------
+      const _R = new THREE.Matrix4(), _q = new THREE.Quaternion();
+      function sync() {
+        const gx = data.geom_xpos, gm = data.geom_xmat;
+        for (const { mesh, g, spin } of meshes) {
+          mesh.position.set(gx[3 * g], gx[3 * g + 1], gx[3 * g + 2]);
+          _R.set(gm[9 * g], gm[9 * g + 1], gm[9 * g + 2], 0,
+                 gm[9 * g + 3], gm[9 * g + 4], gm[9 * g + 5], 0,
+                 gm[9 * g + 6], gm[9 * g + 7], gm[9 * g + 8], 0, 0, 0, 0, 1);
+          _q.setFromRotationMatrix(_R);
+          if (spin) _q.multiply(AXIS_FIX);
+          mesh.quaternion.copy(_q);
+        }
+      }
+
+      // --- animation loop: feed the cube path to the bicep servos, draw the EE -
+      let playing = true, pathPos = 0;          // pathPos advances through PATH (pts/sec * dt)
+      const spdEl = document.getElementById("spd");
+      document.getElementById("play").onclick = (e) => {
+        playing = !playing; e.target.textContent = playing ? "⏸ Pause" : "▶ Play"; };
+      document.getElementById("reset").onclick = () => { pathPos = 0; traceN = 0; };
+
+      function resize() {
+        const w = innerWidth, h = innerHeight;
+        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+      }
+      addEventListener("resize", resize); resize();
+
+      const PTS_PER_SEC = 14;
+      function frame() {
+        requestAnimationFrame(frame);
+        if (playing) {
+          pathPos = (pathPos + PTS_PER_SEC * (+spdEl.value) * 0.016) % PATH.length;
+          if (pathPos < 0.2) traceN = 0;                            // restart the trace on wrap
+          const p = PATH[Math.floor(pathPos)];
+          const u = ctrlFor(p[0], p[1], p[2]);
+          for (let i = 0; i < model.nu; i++) data.ctrl[i] = u[i];
+          for (let k = 0; k < 12; k++) mujoco.mj_step(model, data); // ~12 ms of sim / frame
+          // append the actual end-effector position to the trace
+          const gx = data.geom_xpos;
+          if (traceN < TRACE_MAX) {
+            tracePos[3 * traceN] = gx[3 * eeGeom];
+            tracePos[3 * traceN + 1] = gx[3 * eeGeom + 1];
+            tracePos[3 * traceN + 2] = gx[3 * eeGeom + 2];
+            traceN++;
+            traceGeo.setDrawRange(0, traceN);
+            traceGeo.attributes.position.needsUpdate = true;
+          }
+        }
+        sync(); controls.update(); renderer.render(scene, camera);
+      }
+      frame();
+      window.__ready = true;                                       // signal for headless checks
+    } catch (e) { fail(e); statusEl.textContent = "failed to start"; }
+  </script>
+</body>
+</html>
