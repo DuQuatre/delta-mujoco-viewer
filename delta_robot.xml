@@ -39,7 +39,11 @@
       </body>
     </body>
     <body name="platform" pos="0 0 -0.34">
-      <freejoint/>
+      <!-- pure translation (no rotation): a real Delta's parallelogram forearms keep
+           the platform level, so 3 prismatic joints model it without orientation wobble. -->
+      <joint name="px" type="slide" axis="1 0 0"/>
+      <joint name="py" type="slide" axis="0 1 0"/>
+      <joint name="pz" type="slide" axis="0 0 1"/>
       <geom type="cylinder" size="0.0562 0.008" rgba="0.95 0.56 0.0 1" mass="0.5"/>
       <site name="pp_0" pos="0.0562 0 0" size="0.01"/>
       <site name="pp_1" pos="-0.0281 0.048670628 0" size="0.01"/>
