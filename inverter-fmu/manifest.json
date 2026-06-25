@@ -1,0 +1,97 @@
+{
+  "model": "InverterIdeal",
+  "name": "Ideal 3-phase inverter (complementary switches, no diodes) - lean-FMU target",
+  "dim": 9,
+  "outputs": [
+    {
+      "vr": 0,
+      "name": "e[G.p]"
+    },
+    {
+      "vr": 7,
+      "name": "e[L_a.n]"
+    },
+    {
+      "vr": 8,
+      "name": "e[L_a.p]"
+    },
+    {
+      "vr": 9,
+      "name": "e[L_b.n]"
+    },
+    {
+      "vr": 10,
+      "name": "e[L_b.p]"
+    },
+    {
+      "vr": 11,
+      "name": "e[L_c.n]"
+    },
+    {
+      "vr": 12,
+      "name": "e[L_c.p]"
+    },
+    {
+      "vr": 13,
+      "name": "e[R_a.n]"
+    },
+    {
+      "vr": 14,
+      "name": "e[SH_a.p]"
+    },
+    {
+      "vr": 15,
+      "name": "i[L_a]"
+    },
+    {
+      "vr": 16,
+      "name": "i[L_b]"
+    },
+    {
+      "vr": 17,
+      "name": "i[L_c]"
+    }
+  ],
+  "inputs": [
+    {
+      "vr": 18,
+      "name": "L_a.L",
+      "default": 0.0002
+    },
+    {
+      "vr": 19,
+      "name": "L_b.L",
+      "default": 0.0002
+    },
+    {
+      "vr": 20,
+      "name": "L_c.L",
+      "default": 0.0002
+    },
+    {
+      "vr": 21,
+      "name": "R_a.R",
+      "default": 1.0
+    },
+    {
+      "vr": 22,
+      "name": "R_b.R",
+      "default": 1.0
+    },
+    {
+      "vr": 23,
+      "name": "R_c.R",
+      "default": 1.0
+    },
+    {
+      "vr": 24,
+      "name": "Rstar.R",
+      "default": 100000.0
+    },
+    {
+      "vr": 25,
+      "name": "Vbus.V",
+      "default": 24.0
+    }
+  ]
+}

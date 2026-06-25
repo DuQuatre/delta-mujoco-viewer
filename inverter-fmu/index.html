@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ODrive 3-phase inverter — lean FMU in WASM</title>
+<style>
+ body{margin:0;background:#0e1014;color:#cfd3da;font-family:system-ui,sans-serif;padding:22px;max-width:920px}
+ h2{margin:0 0 4px} b{color:#f6a623}
+ .sub{color:#8b909a;font-size:14px;line-height:1.5;margin-bottom:14px}
+ canvas{background:#15181e;border:1px solid #262a33;border-radius:8px;width:100%;height:420px}
+ .leg{margin-top:10px;font-size:13px} .leg span{display:inline-block;margin-right:18px}
+ .sw{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:middle;margin-right:5px}
+ #s{color:#8b909a;font-size:13px;margin-top:8px} code{color:#9ecbff}
+</style></head>
+<body>
+<h2>ODrive 3-phase inverter — <b>lean FMU running in WebAssembly</b></h2>
+<div class="sub">
+A six-step (120°) voltage-source inverter: a 24 V bus, three complementary half-bridge
+legs (ideal switches), feeding a Y-connected R–L motor winding (L = 200 µH, R = 1 Ω).
+The model is a <b>ModelIA</b> Modelica circuit; <code>sim.export_fmu_c</code> bakes the gate
+timing into a self-contained <b>FMI 2.0</b> C FMU (piecewise-linear MNA, backward Euler),
+compiled to a <b>~10 KB WASM</b> module. No OpenModelica runtime — this runs the switched
+circuit live in your browser. Curves match OpenModelica to &lt;0.2 A.
+</div>
+<canvas id="c" width="1840" height="840"></canvas>
+<div class="leg">
+  <span><i class="sw" style="background:#f6a623"></i>phase A</span>
+  <span><i class="sw" style="background:#2E86AB"></i>phase B</span>
+  <span><i class="sw" style="background:#A23B72"></i>phase C</span>
+</div>
+<div id="s">loading…</div>
+<script type="module">
+import createFMU from "./dist/fmu.js";
+const man = await (await fetch("./manifest.json")).json();
+const cur = man.outputs.filter(o=>o.name.startsWith("i["));   // phase currents i[L_a/b/c]
+const M = await createFMU();
+const create=M.cwrap("fmu_create","number",[]), setup=M.cwrap("fmu_setup",null,["number","number"]);
+const get=M.cwrap("fmu_get","number",["number","number"]);
+const step=M.cwrap("fmu_step",null,["number","number","number"]), destroy=M.cwrap("fmu_destroy",null,["number"]);
+const T=4e-3, H=2e-6, c=create(); setup(c,0);
+const ts=[], series=cur.map(()=>[]);
+let t=0; while(t<T-1e-12){ cur.forEach((o,i)=>series[i].push(get(c,o.vr))); ts.push(t); step(c,t,H); t+=H; }
+destroy(c);
+const cv=document.getElementById("c"),x=cv.getContext("2d"),W=cv.width,Hc=cv.height,pad=64;
+let m=0; series.forEach(s=>s.forEach(v=>{ if(Math.abs(v)>m) m=Math.abs(v); })); m*=1.12;
+const lo=-m, hi=m;
+const px=i=>pad+(ts[i]/T)*(W-2*pad), py=v=>Hc-pad-((v-lo)/(hi-lo))*(Hc-2*pad);
+x.clearRect(0,0,W,Hc);
+x.strokeStyle="#23262e"; x.lineWidth=1; x.font="20px system-ui"; x.fillStyle="#6b7079";
+for(let a=-9;a<=9;a+=3){ const y=py(a); x.beginPath();x.moveTo(pad,y);x.lineTo(W-pad,y);x.stroke();
+  x.fillText(a+" A", 6, y+6); }
+for(let ms=0;ms<=4;ms++){ let idx=ts.findIndex(tt=>tt>=ms*1e-3); if(idx<0) idx=ts.length-1;
+  x.fillText(ms+" ms", px(idx)-18, Hc-pad+28); }
+const cols=["#f6a623","#2E86AB","#A23B72"];
+series.forEach((s,k)=>{x.strokeStyle=cols[k];x.lineWidth=3;x.beginPath();
+  s.forEach((v,i)=>i?x.lineTo(px(i),py(v)):x.moveTo(px(i),py(v)));x.stroke();});
+const rms=series.map(s=>Math.sqrt(s.reduce((a,v)=>a+v*v,0)/s.length));
+document.getElementById("s").innerHTML=
+  `FMI 2.0 co-simulation · ${man.dim}×${man.dim} MNA system · peak ${(m/1.12).toFixed(1)} A · `+
+  `RMS ${rms.map(r=>r.toFixed(2)).join(" / ")} A · ${(T*1000)} ms @ ${(H*1e6)} µs step`;
+window.__done=true;
+</script></body></html>
