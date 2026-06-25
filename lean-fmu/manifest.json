@@ -1,0 +1,45 @@
+{
+  "model": "RLCseries",
+  "name": "RLC series resonator (underdamped)",
+  "dim": 4,
+  "outputs": [
+    {
+      "vr": 0,
+      "name": "e[C1.n]"
+    },
+    {
+      "vr": 1,
+      "name": "e[C1.p]"
+    },
+    {
+      "vr": 2,
+      "name": "e[L1.p]"
+    },
+    {
+      "vr": 3,
+      "name": "e[R1.p]"
+    }
+  ],
+  "inputs": [
+    {
+      "vr": 4,
+      "name": "C1.C",
+      "default": 2e-06
+    },
+    {
+      "vr": 5,
+      "name": "L1.L",
+      "default": 0.02
+    },
+    {
+      "vr": 6,
+      "name": "R1.R",
+      "default": 50.0
+    },
+    {
+      "vr": 7,
+      "name": "V1.V",
+      "default": 5.0
+    }
+  ]
+}
